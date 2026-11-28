@@ -1,0 +1,342 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bloom Isle</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='13' fill='%23ff8fc2'/%3E%3Ccircle cx='16' cy='16' r='5' fill='%23ffd98a'/%3E%3C/svg%3E">
+<style>
+  :root {
+    --ink: #102a38;
+    --ink-soft: #33556a;
+    --cream: #fff9f1;
+    --pink: #ff8fc2;
+    --pink-deep: #d9558f;
+    --leaf: #7ed28c;
+    --sky: #cfefff;
+    --gold: #ffd98a;
+    --glass: rgba(13, 33, 47, 0.58);
+    --line: rgba(255, 255, 255, 0.18);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #cfefff; }
+  body {
+    font-family: ui-rounded, "Trebuchet MS", "Segoe UI", system-ui, sans-serif;
+    color: var(--cream);
+    user-select: none;
+    -webkit-font-smoothing: antialiased;
+  }
+  #game {
+    position: fixed; inset: 0; width: 100%; height: 100%;
+    display: block; touch-action: none; background: #cfefff;
+  }
+  .hidden { display: none !important; }
+
+  /* ---------- HUD ---------- */
+  #hud { position: fixed; inset: 0; pointer-events: none; }
+  .topbar {
+    position: absolute; top: 14px; left: 14px; right: 14px;
+    display: flex; gap: 10px; align-items: flex-start; flex-wrap: wrap;
+  }
+  .chip {
+    display: flex; align-items: center; gap: 9px;
+    padding: 8px 14px; border-radius: 16px;
+    background: var(--glass); border: 1px solid var(--line);
+    backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+    box-shadow: 0 6px 22px rgba(8, 30, 44, 0.22);
+    font-size: 13px; letter-spacing: 0.04em;
+  }
+  .brandchip { font-weight: 800; letter-spacing: 0.18em; font-size: 12px; color: #fff; }
+  .bloommark {
+    width: 16px; height: 16px; border-radius: 50% 40% 50% 40%;
+    background: radial-gradient(circle at 35% 35%, #ffe6f2, var(--pink) 60%, var(--pink-deep));
+    transform: rotate(-12deg);
+  }
+  .label { font-size: 10px; letter-spacing: 0.16em; text-transform: uppercase; opacity: 0.72; }
+  .scorechip #score { font-size: 24px; font-weight: 800; line-height: 1; letter-spacing: 0.02em; }
+  .scorechip.bump #score { animation: bump 0.28s ease-out; }
+  @keyframes bump { 0% { transform: scale(1.22); color: var(--gold); } 100% { transform: scale(1); } }
+  .best { font-size: 10px; opacity: 0.6; align-self: flex-end; margin-bottom: 2px; }
+  .indexchip { flex-direction: column; align-items: flex-start; gap: 6px; }
+  .indexrow { display: flex; align-items: baseline; gap: 8px; }
+  .indexrow strong { font-size: 15px; letter-spacing: 0.04em; }
+  .pips { display: flex; gap: 5px; }
+  .indexpip {
+    width: 15px; height: 15px; border-radius: 50% 42% 50% 42%;
+    background: rgba(255, 255, 255, 0.16);
+    border: 1px solid rgba(255, 255, 255, 0.3);
+    transition: transform 0.2s ease, background 0.2s ease;
+  }
+  .indexpip.lit {
+    background: var(--seed); border-color: #fff;
+    box-shadow: 0 0 9px color-mix(in srgb, var(--seed) 70%, transparent);
+    transform: rotate(-10deg);
+  }
+  .indexpip.bloomed::after {
+    content: ""; display: block; width: 4px; height: 4px; margin: 4px;
+    border-radius: 50%; background: #fff;
+  }
+  .lifechip { margin-left: auto; }
+  .lives { display: flex; gap: 2px; font-size: 15px; color: var(--pink); }
+  .heart { text-shadow: 0 0 8px rgba(255, 143, 194, 0.7); }
+  .heart.lost { opacity: 0.22; text-shadow: none; }
+  #clock { font-variant-numeric: tabular-nums; font-size: 13px; opacity: 0.85; margin-left: 6px; }
+
+  .crosshair {
+    position: absolute; left: 50%; top: 50%; width: 26px; height: 26px;
+    transform: translate(-50%, -50%); opacity: 0.92;
+  }
+  .crosshair i {
+    position: absolute; background: #fff; border-radius: 2px;
+    box-shadow: 0 0 4px rgba(10, 30, 44, 0.8), 0 0 2px rgba(10, 30, 44, 0.9);
+  }
+  .crosshair i:nth-child(1) { left: 12px; top: 0; width: 2px; height: 7px; }
+  .crosshair i:nth-child(2) { left: 12px; bottom: 0; width: 2px; height: 7px; }
+  .crosshair i:nth-child(3) { top: 12px; left: 0; width: 7px; height: 2px; }
+  .crosshair i:nth-child(4) { top: 12px; right: 0; width: 7px; height: 2px; }
+  .crosshair b { position: absolute; left: 11.5px; top: 11.5px; width: 3px; height: 3px; border-radius: 50%; background: #fff; }
+  .breakbar {
+    position: absolute; left: 50%; top: calc(50% + 26px); width: 132px; height: 6px;
+    transform: translateX(-50%); border-radius: 4px;
+    background: rgba(9, 26, 38, 0.5); border: 1px solid rgba(255, 255, 255, 0.25);
+    opacity: 0; transition: opacity 0.12s ease; overflow: hidden;
+  }
+  .breakbar.on { opacity: 1; }
+  #breakfill { height: 100%; width: 0; background: linear-gradient(90deg, var(--gold), var(--pink)); }
+
+  .message {
+    position: absolute; left: 50%; bottom: 152px; transform: translate(-50%, 10px);
+    padding: 9px 18px; border-radius: 999px; font-size: 13.5px; letter-spacing: 0.02em;
+    background: rgba(10, 28, 41, 0.72); border: 1px solid var(--line);
+    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+    opacity: 0; transition: opacity 0.25s ease, transform 0.25s ease; white-space: nowrap;
+    box-shadow: 0 8px 26px rgba(8, 28, 42, 0.3);
+  }
+  .message.on { opacity: 1; transform: translate(-50%, 0); }
+  .message.good { color: #eaffd9; border-color: rgba(158, 240, 170, 0.55); }
+  .message.warn { color: #fff3cf; border-color: rgba(255, 217, 138, 0.55); }
+  .message.bad { color: #ffe1ea; border-color: rgba(255, 143, 194, 0.6); }
+
+  .combo {
+    position: absolute; top: 96px; left: 50%; transform: translateX(-50%) scale(0.9);
+    font-size: 12px; font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase;
+    color: var(--gold); text-shadow: 0 2px 10px rgba(60, 25, 5, 0.5); opacity: 0;
+    transition: opacity 0.2s ease, transform 0.2s ease;
+  }
+  .combo.on { opacity: 1; transform: translateX(-50%) scale(1); }
+
+  .hotbar {
+    position: absolute; left: 50%; bottom: 22px; transform: translateX(-50%);
+    display: flex; gap: 8px; pointer-events: auto;
+  }
+  .slot {
+    position: relative; width: 74px; height: 74px; border-radius: 18px; cursor: pointer;
+    background: var(--glass); border: 1px solid var(--line); color: var(--cream);
+    backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+    font: inherit; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 2px; transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+    box-shadow: 0 8px 22px rgba(8, 28, 42, 0.26); padding: 4px;
+  }
+  .slot .key { position: absolute; top: 4px; left: 7px; font-size: 9.5px; opacity: 0.55; letter-spacing: 0.06em; }
+  .slot .pip {
+    width: 20px; height: 20px; border-radius: 50% 42% 50% 42%; background: var(--seed);
+    box-shadow: inset 0 -3px 5px rgba(0, 0, 0, 0.18), 0 0 10px color-mix(in srgb, var(--seed) 55%, transparent);
+    transform: rotate(-12deg);
+  }
+  .slot .count { font-size: 14px; font-weight: 800; line-height: 1; }
+  .slot .slotname { font-size: 8px; letter-spacing: 0.08em; text-transform: uppercase; opacity: 0.66; }
+  .slot.active {
+    transform: translateY(-7px); border-color: rgba(255, 246, 214, 0.9);
+    box-shadow: 0 12px 26px rgba(8, 28, 42, 0.32), 0 0 0 2px rgba(255, 217, 138, 0.35);
+    background: rgba(22, 52, 66, 0.74);
+  }
+  .slot.empty .count { opacity: 0.4; }
+  .slot.unknown .pip { background: rgba(255, 255, 255, 0.16); box-shadow: none; }
+  .slot.unknown .count { opacity: 0.35; }
+  .slot.bloomed::after {
+    content: ""; position: absolute; right: 7px; bottom: 7px; width: 5px; height: 5px;
+    border-radius: 50%; background: var(--leaf); box-shadow: 0 0 6px var(--leaf);
+  }
+
+  .hints {
+    position: absolute; right: 16px; bottom: 24px; display: flex; flex-direction: column;
+    gap: 4px; align-items: flex-end; font-size: 10.5px; letter-spacing: 0.05em;
+    opacity: 0.72; text-shadow: 0 1px 5px rgba(8, 28, 42, 0.6);
+  }
+  .hints b { color: var(--gold); font-weight: 700; }
+
+  /* ---------- Screens ---------- */
+  .screen {
+    position: fixed; inset: 0; display: none; align-items: center; justify-content: center;
+    padding: 24px; z-index: 10;
+    background:
+      radial-gradient(120% 90% at 20% 40%, rgba(9, 26, 40, 0.06), rgba(9, 26, 40, 0.52) 70%),
+      linear-gradient(100deg, rgba(9, 26, 40, 0.5), rgba(9, 26, 40, 0.1) 70%);
+    backdrop-filter: blur(2px); -webkit-backdrop-filter: blur(2px);
+  }
+  .screen.on { display: flex; }
+  .card {
+    width: min(580px, 94vw); padding: 34px 38px 30px; border-radius: 30px;
+    background: linear-gradient(165deg, rgba(15, 38, 53, 0.9), rgba(13, 32, 46, 0.78));
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    box-shadow: 0 30px 90px rgba(4, 18, 28, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+    backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+    text-align: left; position: relative; overflow: hidden;
+  }
+  .card::before {
+    content: ""; position: absolute; inset: -40% -20% auto; height: 220px;
+    background: radial-gradient(closest-side, rgba(255, 143, 194, 0.22), transparent);
+    pointer-events: none;
+  }
+  .kicker {
+    margin: 0 0 10px; font-size: 10px; font-weight: 700; letter-spacing: 0.34em;
+    text-transform: uppercase; color: var(--gold); opacity: 0.9;
+  }
+  h1 {
+    margin: 0; font-size: clamp(48px, 8vw, 74px); line-height: 0.92; letter-spacing: -0.02em;
+    font-weight: 800; color: #fff; text-shadow: 0 6px 30px rgba(255, 143, 194, 0.35);
+  }
+  h1 em {
+    font-style: normal; display: inline-block;
+    background: linear-gradient(100deg, #ffc9e1, #ff8fc2 45%, #ffd98a);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+  }
+  .tagline { margin: 14px 0 20px; font-size: 14.5px; line-height: 1.5; color: #e8f4fb; opacity: 0.9; max-width: 46ch; }
+  .how { margin: 0 0 22px; padding: 0; list-style: none; display: grid; gap: 8px; }
+  .how li { display: flex; gap: 10px; align-items: baseline; font-size: 12.5px; color: #d9e9f3; }
+  .how b { flex: 0 0 86px; font-size: 10px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--gold); }
+  .play {
+    width: 100%; padding: 15px 20px; border: 0; border-radius: 18px; cursor: pointer;
+    font: inherit; font-size: 16px; font-weight: 800; letter-spacing: 0.16em; text-transform: uppercase;
+    color: #39152a; background: linear-gradient(120deg, #ffd3e6, #ff9ecb 40%, #ffc79a);
+    box-shadow: 0 14px 34px rgba(255, 143, 194, 0.32), inset 0 -3px 0 rgba(139, 41, 83, 0.22);
+    transition: transform 0.14s ease, box-shadow 0.14s ease;
+  }
+  .play:hover { transform: translateY(-2px); box-shadow: 0 18px 40px rgba(255, 143, 194, 0.42); }
+  .play:active { transform: translateY(0); }
+  .play.ghost {
+    background: rgba(255, 255, 255, 0.09); color: #fff; box-shadow: none;
+    border: 1px solid rgba(255, 255, 255, 0.25); margin-top: 10px; font-size: 12px; padding: 12px;
+  }
+  .foot { margin: 16px 0 0; font-size: 10px; letter-spacing: 0.08em; opacity: 0.55; }
+  .screen h2 { margin: 0 0 6px; font-size: 42px; line-height: 1; letter-spacing: -0.02em; }
+  .screen .sub { margin: 0 0 18px; font-size: 13px; opacity: 0.8; }
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 0 0 22px; }
+  .stat { padding: 12px 14px; border-radius: 16px; background: rgba(255, 255, 255, 0.07); border: 1px solid rgba(255, 255, 255, 0.12); }
+  .stat .label { display: block; margin-bottom: 4px; }
+  .stat strong { font-size: 20px; font-weight: 800; white-space: nowrap; }
+  .stat small { font-size: 10px; opacity: 0.6; margin-left: 4px; }
+  #pause .card, #over .card { text-align: center; }
+  #over h2 { color: #ffc9dd; }
+  #won h2 { color: #fff2c8; text-shadow: 0 0 32px rgba(255, 217, 138, 0.4); }
+
+  /* Falling petals on the title screen. */
+  .petals { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+  .petal {
+    position: absolute; top: -6vh; width: 12px; height: 9px;
+    border-radius: 60% 40% 62% 38%; background: linear-gradient(140deg, #ffd9ea, #ff8fc2);
+    opacity: 0.75; animation: drift linear infinite;
+  }
+  @keyframes drift {
+    0% { transform: translate3d(0, -8vh, 0) rotate(0deg); }
+    100% { transform: translate3d(6vw, 112vh, 0) rotate(420deg); }
+  }
+  @media (max-width: 760px) {
+    .card { padding: 26px 22px; }
+    .hints { display: none; }
+    .slot { width: 58px; height: 58px; }
+    .brandchip { display: none; }
+  }
+</style>
+</head>
+<body>
+<canvas id="game" aria-label="Bloom Isle: a floating voxel garden where you plant seeds that grow into blocks"></canvas>
+<div id="hud" class="hidden">
+  <div class="topbar">
+    <div class="chip brandchip"><span class="bloommark"></span>BLOOM ISLE</div>
+    <div class="chip scorechip"><span class="label">bloom</span><span id="score">0</span><span class="best" id="scoreBest">best 0</span></div>
+    <div class="chip indexchip">
+      <div class="indexrow"><span class="label">Bloom Index</span><strong id="indexText">0 / 6</strong></div>
+      <div class="pips" id="pips"></div>
+    </div>
+    <div class="chip lifechip"><div class="lives" id="lives"></div><span id="clock">0:00</span></div>
+  </div>
+  <div class="combo" id="combo"></div>
+  <div class="crosshair"><i></i><i></i><i></i><i></i><b></b></div>
+  <div class="breakbar" id="breakbar"><div id="breakfill"></div></div>
+  <div class="message" id="message"></div>
+  <div class="hotbar" id="hotbar"></div>
+  <div class="hints">
+    <span><b>WASD</b> walk · <b>Space</b> jump · <b>Shift</b> run</span>
+    <span><b>LMB</b> mine · <b>RMB</b> plant a seed</span>
+    <span><b>1–6</b> / wheel choose a seed</span>
+  </div>
+</div>
+
+<div id="title" class="screen on">
+  <div class="petals" aria-hidden="true">
+    <span class="petal" style="left:6%;animation-duration:11s;animation-delay:-2s"></span>
+    <span class="petal" style="left:18%;animation-duration:14s;animation-delay:-7s"></span>
+    <span class="petal" style="left:31%;animation-duration:12s;animation-delay:-4s"></span>
+    <span class="petal" style="left:44%;animation-duration:16s;animation-delay:-11s"></span>
+    <span class="petal" style="left:57%;animation-duration:10s;animation-delay:-6s"></span>
+    <span class="petal" style="left:69%;animation-duration:13s;animation-delay:-1s"></span>
+    <span class="petal" style="left:82%;animation-duration:15s;animation-delay:-9s"></span>
+    <span class="petal" style="left:93%;animation-duration:12s;animation-delay:-5s"></span>
+  </div>
+  <div class="card">
+    <p class="kicker">a floating voxel garden</p>
+    <h1>Bloom <em>Isle</em></h1>
+    <p class="tagline">You cannot place blocks here — you plant seeds. A seed grows into a block, a seed planted on a side face grows out into a bridge, and the isle's six species are out there waiting.</p>
+    <ul class="how">
+      <li><b>Grow</b> right-click any block face to plant; a sprout becomes a solid block in seconds</li>
+      <li><b>Bridge</b> plant on the side of an edge block to grow a walkway across the sky</li>
+      <li><b>Harvest</b> left-click a block to break it and get its seed back</li>
+      <li><b>Explore</b> seed pods hide species; the rarest one only grows on the islets</li>
+      <li><b>Mind</b> three lives — step off the island and the clouds take one</li>
+    </ul>
+    <button class="play" id="playBtn" type="button">Plant the first seed</button>
+    <p class="foot">Six species · one Bloom Index · all art and sound made in code</p>
+  </div>
+</div>
+
+<div id="pause" class="screen">
+  <div class="card">
+    <p class="kicker">the isle waits</p>
+    <h2>Paused</h2>
+    <p class="sub">Click resume to take the pointer back.</p>
+    <button class="play" id="resumeBtn" type="button">Resume</button>
+  </div>
+</div>
+
+<div id="over" class="screen">
+  <div class="card">
+    <p class="kicker">the clouds were patient</p>
+    <h2>The isle goes quiet</h2>
+    <p class="sub">Three falls. The garden is still there — start again.</p>
+    <div class="stats">
+      <div class="stat"><span class="label">bloom score</span><strong id="overScore">0</strong></div>
+      <div class="stat"><span class="label">Bloom Index</span><strong id="overIndex">0 / 6</strong></div>
+      <div class="stat"><span class="label">time aloft</span><strong id="overTime">0:00</strong></div>
+    </div>
+    <button class="play" id="overRestart" type="button">Grow a new isle</button>
+  </div>
+</div>
+
+<div id="won" class="screen">
+  <div class="card">
+    <p class="kicker">every species found</p>
+    <h2>Full Bloom</h2>
+    <p class="sub">The Bloom Index is complete. Every seed on the isle knows your name.</p>
+    <div class="stats">
+      <div class="stat"><span class="label">bloom score</span><strong id="wonScore">0</strong></div>
+      <div class="stat"><span class="label">Bloom Index</span><strong id="wonIndex">0 / 6</strong></div>
+      <div class="stat"><span class="label">blocks grown</span><strong id="wonGrown">0</strong><small>time <span id="wonTime">0:00</span></small></div>
+    </div>
+    <button class="play" id="wonContinue" type="button">Keep tending the isle</button>
+    <button class="play ghost" id="wonRestart" type="button">Grow a new isle</button>
+  </div>
+</div>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
