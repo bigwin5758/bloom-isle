@@ -1,0 +1,244 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bloom Isle — a voxel island grown from seed</title>
+<style>
+  :root {
+    --ink: #22333f;
+    --ink-soft: #4a6172;
+    --card: rgba(255, 255, 255, 0.86);
+    --petal: #ff7fbf;
+    --leaf: #56b86a;
+    --sky: #9fd4f0;
+    --shadow: 0 18px 40px rgba(34, 66, 88, 0.24);
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; height: 100%; overflow: hidden;
+    background: linear-gradient(180deg, #7cb8e8 0%, #bfe3f7 55%, #e8f6ff 100%);
+    color: var(--ink);
+    font-family: "Trebuchet MS", "Segoe UI", "Helvetica Neue", sans-serif;
+    user-select: none;
+  }
+  #game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+
+  /* ---------- HUD ---------- */
+  #hud { position: fixed; inset: 0; pointer-events: none; opacity: 0; transition: opacity .25s; }
+  #hud.on { opacity: 1; }
+  .plate {
+    background: var(--card);
+    border: 2px solid rgba(255, 255, 255, 0.9);
+    box-shadow: var(--shadow);
+    border-radius: 18px;
+  }
+  #topbar {
+    position: absolute; top: 18px; left: 18px; right: 18px;
+    display: flex; justify-content: space-between; align-items: flex-start; gap: 14px;
+  }
+  #vitals { padding: 10px 16px; display: flex; align-items: center; gap: 18px; }
+  #lives { font-size: 22px; letter-spacing: 3px; color: #e8548f; }
+  #lives .lost { color: #cfd9e0; }
+  #scoreline { font-size: 15px; font-weight: 700; color: var(--ink-soft); letter-spacing: .4px; }
+  #scoreline b { color: var(--ink); font-size: 18px; }
+
+  #index { padding: 10px 16px; text-align: right; }
+  #index h2 { margin: 0 0 6px; font-size: 12px; letter-spacing: 2.4px; text-transform: uppercase; color: var(--ink-soft); }
+  #dots { display: flex; gap: 6px; justify-content: flex-end; }
+  .dot { width: 22px; height: 22px; border-radius: 50%; border: 2px dashed #b9cbd6; }
+  .dot.found { border: 0; box-shadow: inset 0 -3px 0 rgba(0,0,0,.13); }
+  #indexValue { margin-top: 6px; font-weight: 700; font-size: 14px; color: var(--ink-soft); }
+
+  #crosshair {
+    position: absolute; left: 50%; top: 50%; width: 22px; height: 22px; margin: -11px 0 0 -11px;
+    opacity: .85;
+  }
+  #crosshair::before, #crosshair::after {
+    content: ""; position: absolute; background: #fff; box-shadow: 0 0 4px rgba(0,0,0,.45); border-radius: 2px;
+  }
+  #crosshair::before { left: 9px; top: 2px; width: 4px; height: 18px; }
+  #crosshair::after { top: 9px; left: 2px; height: 4px; width: 18px; }
+
+  #hint {
+    position: absolute; left: 50%; transform: translateX(-50%); bottom: 122px; padding: 6px 14px;
+    font-size: 12px; color: var(--ink-soft); letter-spacing: .3px; white-space: nowrap;
+  }
+  #hint b { color: var(--ink); }
+
+  #hotbar {
+    position: absolute; left: 50%; bottom: 22px; transform: translateX(-50%);
+    display: flex; gap: 8px; padding: 8px;
+  }
+  .slot {
+    width: 96px; border-radius: 14px; padding: 8px 6px 6px; text-align: center;
+    background: rgba(255,255,255,.55); border: 2px solid transparent; position: relative;
+    transition: transform .12s, border-color .12s, background .12s;
+  }
+  .slot.selected { border-color: var(--petal); background: #fff; transform: translateY(-5px); }
+  .slot .gem { width: 30px; height: 30px; margin: 0 auto 4px; border-radius: 9px; box-shadow: inset 0 -4px 0 rgba(0,0,0,.12); }
+  .slot .label { font-size: 10.5px; font-weight: 700; line-height: 1.15; color: var(--ink-soft); letter-spacing: .2px; }
+  .slot .count {
+    position: absolute; top: -8px; right: -6px; min-width: 24px; height: 24px; border-radius: 12px;
+    background: var(--ink); color: #fff; font-size: 13px; font-weight: 700; line-height: 24px; padding: 0 6px;
+  }
+  .slot.empty { opacity: .45; }
+  .slot .key { position: absolute; bottom: 3px; left: 7px; font-size: 10px; color: #8fa3b0; }
+
+  #toast {
+    position: absolute; left: 50%; bottom: 164px; transform: translateX(-50%);
+    padding: 10px 20px; border-radius: 999px; font-size: 14px; font-weight: 700; white-space: nowrap;
+    opacity: 0; transition: opacity .18s;
+  }
+  #toast.on { opacity: 1; }
+  #fallflash {
+    position: fixed; inset: 0; pointer-events: none; opacity: 0;
+    background: radial-gradient(circle at 50% 50%, rgba(255,255,255,0) 35%, rgba(255,120,160,.55) 100%);
+    transition: opacity .18s;
+  }
+  #fallflash.on { opacity: 1; }
+
+  /* ---------- Screens ---------- */
+  .screen {
+    position: fixed; inset: 0; display: none; place-items: center;
+    background: radial-gradient(circle at 50% 30%, rgba(255,255,255,.35), rgba(120,170,205,.55));
+    backdrop-filter: blur(2px);
+  }
+  .screen.on { display: grid; }
+  .card {
+    width: min(880px, 92vw); max-height: 92vh; overflow: auto;
+    padding: 34px 40px 30px; border-radius: 30px; text-align: center;
+    background: rgba(255, 255, 255, 0.93);
+    box-shadow: 0 30px 70px rgba(30, 62, 84, .34), inset 0 0 0 3px rgba(255,255,255,.9);
+  }
+  .kicker { font-size: 12px; letter-spacing: 4px; text-transform: uppercase; color: #86a2b4; font-weight: 700; }
+  h1 {
+    margin: 8px 0 2px; font-size: 72px; line-height: .98; letter-spacing: -1.5px;
+    background: linear-gradient(180deg, #3f7fa4, #23495e);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+  }
+  h1 .petal { background: linear-gradient(180deg, #ff9fca, #e0568f); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .tagline { font-size: 17px; color: var(--ink-soft); margin: 6px 0 20px; }
+  .button {
+    appearance: none; border: 0; cursor: pointer; pointer-events: auto;
+    padding: 13px 44px; border-radius: 999px; font: inherit; font-size: 19px; font-weight: 700; color: #fff;
+    background: linear-gradient(180deg, #ff9fc9, #e8548f);
+    box-shadow: 0 12px 0 #c23f74, 0 20px 34px rgba(194, 63, 116, .34);
+    transition: transform .1s, box-shadow .1s;
+  }
+  .button:hover { transform: translateY(-2px); }
+  .button:active { transform: translateY(6px); box-shadow: 0 5px 0 #c23f74, 0 10px 18px rgba(194,63,116,.3); }
+  .button.leaf { background: linear-gradient(180deg, #8ad998, #3f9c58); box-shadow: 0 12px 0 #2f7b45, 0 20px 34px rgba(47,123,69,.32); }
+  .howto {
+    display: grid; grid-template-columns: 1fr; gap: 9px; margin: 22px 0 6px; text-align: left;
+  }
+  .howto div { background: #f2f9fd; border-radius: 14px; padding: 9px 13px; font-size: 12.5px; color: var(--ink-soft); line-height: 1.4; }
+  #title {
+    place-items: center start; padding-left: 5vw;
+    background: linear-gradient(100deg, rgba(230,245,253,.95) 0%, rgba(230,245,253,.84) 40%, rgba(230,245,253,0) 72%);
+    backdrop-filter: none;
+  }
+  #title .card { width: min(552px, 88vw); text-align: left; padding: 24px 30px 20px; }
+  #title h1 { font-size: 54px; margin-top: 6px; }
+  #title .tagline { margin: 4px 0 14px; font-size: 15px; }
+  #title .howto { margin: 16px 0 4px; gap: 7px; }
+  #title .howto div { padding: 8px 12px; font-size: 12px; }
+  #title .twist { font-size: 12.5px; padding: 10px 14px; margin-top: 12px; }
+  #title .small { font-size: 11px; margin-top: 10px; line-height: 1.4; }
+  .howto b { display: block; color: var(--ink); font-size: 13px; margin-bottom: 3px; }
+  .twist {
+    margin: 18px auto 0; max-width: 660px; font-size: 13.5px; color: #40606f; line-height: 1.5;
+    background: #fff6fa; border: 2px dashed #ffc4dd; border-radius: 16px; padding: 12px 16px;
+  }
+  .twist b { color: #d3457d; }
+  .stats { display: flex; justify-content: center; gap: 30px; margin: 18px 0 24px; }
+  .stat span { display: block; font-size: 11px; letter-spacing: 2px; text-transform: uppercase; color: #8aa2b0; }
+  .stat b { font-size: 30px; }
+  .small { font-size: 12px; color: #93a9b6; margin-top: 16px; }
+</style>
+</head>
+<body>
+<canvas id="game" aria-label="Bloom Isle: a voxel island you grow from seeds"></canvas>
+
+<div id="fallflash"></div>
+
+<div id="hud">
+  <div id="topbar">
+    <div id="vitals" class="plate">
+      <div id="lives">♥♥♥</div>
+      <div id="scoreline">Bloom score <b id="score">0</b></div>
+    </div>
+    <div id="index" class="plate">
+      <h2>Bloom Index</h2>
+      <div id="dots"></div>
+      <div id="indexValue">2 of 6 seeds known</div>
+    </div>
+  </div>
+  <div id="crosshair"></div>
+  <div id="hotbar" class="plate"></div>
+  <div id="toast" class="plate"></div>
+  <div id="hint" class="plate"><b>LMB</b> break · <b>RMB</b> plant · <b>1–6</b> / wheel pick seed · <b>WASD</b> walk · <b>Space</b> jump</div>
+</div>
+
+<div id="title" class="screen on">
+  <div class="card">
+    <div class="kicker">a voxel island grown from seed</div>
+    <h1>Bloom <span class="petal">Isle</span></h1>
+    <p class="tagline">Plant it. Wait for it. Walk across it. The isle only exists because you grew it.</p>
+    <button id="play" class="button">Play</button>
+    <div class="howto">
+      <div><b>1 · Find seeds</b>Two seeds are in your pocket. Six seed pods hide on the meadow and on the sky islets.</div>
+      <div><b>2 · Plant, don't place</b>Right-click a face to sow a sprout. It swells and becomes a real block in a few seconds.</div>
+      <div><b>3 · Grow a bridge</b>No block is placed directly: to reach an islet you must grow a bridge out over the clouds.</div>
+    </div>
+    <div class="twist">
+      <b>The twist:</b> you cannot place blocks — only seeds. Every wall, stair and bridge is a sprout you waited for,
+      and blocks you grew can be harvested back into the seed that made them.
+      Open all six seed pods to fill the <b>Bloom Index</b> before your three lives run out.
+    </div>
+    <div class="small">WASD walk · mouse look · Space jump · Shift run · left-click break · right-click plant · 1–6 or wheel picks a seed · Esc releases the mouse</div>
+  </div>
+</div>
+
+<div id="over" class="screen">
+  <div class="card">
+    <div class="kicker">the clouds take you</div>
+    <h1 style="font-size:56px">Isle Lost</h1>
+    <p class="tagline">Three falls and the isle keeps its seeds.</p>
+    <div class="stats">
+      <div class="stat"><span>Bloom score</span><b id="overScore">0</b></div>
+      <div class="stat"><span>Bloom Index</span><b id="overIndex">0 / 6</b></div>
+      <div class="stat"><span>Blocks grown</span><b id="overGrown">0</b></div>
+    </div>
+    <button id="restart" class="button">Restart the isle</button>
+    <div class="small">Tip: grow two blocks wide before you walk a bridge, and keep a spare seed in every pocket.</div>
+  </div>
+</div>
+
+<div id="won" class="screen">
+  <div class="card">
+    <div class="kicker">every seed found</div>
+    <h1 style="font-size:60px">Isle <span class="petal">in Bloom</span></h1>
+    <p class="tagline">Six seeds, one island, and a bridge out to the sky.</p>
+    <div class="stats">
+      <div class="stat"><span>Bloom score</span><b id="wonScore">0</b></div>
+      <div class="stat"><span>Blocks grown</span><b id="wonGrown">0</b></div>
+      <div class="stat"><span>Lives kept</span><b id="wonLives">0</b></div>
+    </div>
+    <button id="again" class="button leaf">Grow a new isle</button>
+    <div class="small">The Bloom Index is the goal; the score is how generously you grew along the way.</div>
+  </div>
+</div>
+
+<div id="pause" class="screen">
+  <div class="card" style="width:min(480px,88vw);padding:28px">
+    <div class="kicker">paused</div>
+    <h1 style="font-size:44px">Bloom Isle</h1>
+    <p class="tagline">Click to take the isle back.</p>
+    <button id="resume" class="button">Resume</button>
+  </div>
+</div>
+
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
